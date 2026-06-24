@@ -75,3 +75,14 @@ services:
             - '@welp_mailchimp.list_repository'
         tags:
             - { name: 'console.command', command: 'welp:mailchimp:webhook' }
+
+    # Controller
+    welp_mailchimp.controller.webhook:
+        class: Welp\MailchimpBundle\Controller\WebhookController
+        public: true
+        arguments:
+            - '@event_dispatcher'
+            - '@welp_mailchimp.list_provider.current'
+        tags:
+            - { name: controller.service_arguments }
+

@@ -2,22 +2,25 @@
 
 namespace Welp\MailchimpBundle\Controller;
 
-use Sensio\Bundle\FrameworkExtraBundle\Configuration\Route;
-use Sensio\Bundle\FrameworkExtraBundle\Configuration\Method;
-use Symfony\Bundle\FrameworkBundle\Controller\Controller;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
-
+use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Welp\MailchimpBundle\Provider\ListProviderInterface;
 use Welp\MailchimpBundle\Event\WebhookEvent;
 
 /**
  * @Route("/webhook")
  */
-class WebhookController extends Controller
+class WebhookController extends AbstractController
 {
+    public function __construct(
+        private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly ListProviderInterface $listProvider,
+    ) {
+    }
 
     /**
      * Endpoint for the mailchimp list Webhook
@@ -61,18 +64,7 @@ class WebhookController extends Controller
 
         $listId = $data['list_id'];
 
-        $listProviderKey = $this->getParameter('welp_mailchimp.list_provider');
-        try {
-            $listProvider = $this->get($listProviderKey); 
-        } catch (ServiceNotFoundException $e) {
-            throw new \InvalidArgumentException(sprintf('List Provider "%s" should be defined as a service.', $listProviderKey), $e->getCode(), $e);
-        }
-
-        if (!$listProvider instanceof ListProviderInterface) {
-            throw new \InvalidArgumentException(sprintf('List Provider "%s" should implement Welp\MailchimpBundle\Provider\ListProviderInterface.', $listProviderKey));
-        }
-
-        $list = $listProvider->getList($listId);
+        $list = $this->listProvider->getList($listId);
 
         // Check the webhook_secret
         $authorized = false;
@@ -87,28 +79,22 @@ class WebhookController extends Controller
         // Trigger the right event
         switch ($type) {
             case 'subscribe':
-                $dispatcher = $this->get('event_dispatcher');
-                $dispatcher->dispatch(WebhookEvent::EVENT_SUBSCRIBE, new WebhookEvent($data));
+                $this->eventDispatcher->dispatch(new WebhookEvent($data), WebhookEvent::EVENT_SUBSCRIBE);
                 break;
             case 'unsubscribe':
-                $dispatcher = $this->get('event_dispatcher');
-                $dispatcher->dispatch(WebhookEvent::EVENT_UNSUBSCRIBE, new WebhookEvent($data));
+                $this->eventDispatcher->dispatch(new WebhookEvent($data), WebhookEvent::EVENT_UNSUBSCRIBE);
                 break;
             case 'profile':
-                $dispatcher = $this->get('event_dispatcher');
-                $dispatcher->dispatch(WebhookEvent::EVENT_PROFILE, new WebhookEvent($data));
+                $this->eventDispatcher->dispatch(new WebhookEvent($data), WebhookEvent::EVENT_PROFILE);
                 break;
             case 'cleaned':
-                $dispatcher = $this->get('event_dispatcher');
-                $dispatcher->dispatch(WebhookEvent::EVENT_CLEANED, new WebhookEvent($data));
+                $this->eventDispatcher->dispatch(new WebhookEvent($data), WebhookEvent::EVENT_CLEANED);
                 break;
             case 'upemail':
-                $dispatcher = $this->get('event_dispatcher');
-                $dispatcher->dispatch(WebhookEvent::EVENT_UPEMAIL, new WebhookEvent($data));
+                $this->eventDispatcher->dispatch(new WebhookEvent($data), WebhookEvent::EVENT_UPEMAIL);
                 break;
             case 'campaign':
-                $dispatcher = $this->get('event_dispatcher');
-                $dispatcher->dispatch(WebhookEvent::EVENT_CAMPAIGN, new WebhookEvent($data));
+                $this->eventDispatcher->dispatch(new WebhookEvent($data), WebhookEvent::EVENT_CAMPAIGN);
                 break;
             default:
                 throw new AccessDeniedHttpException('type mismatch!');
